@@ -221,7 +221,7 @@ const remainingLabel = computed(() => isEN.value ? `${remainingMinutes.value} mi
         {{ formatDate(post.date) }} &middot; {{ post.author }}
       </div>
 
-      <BlogShare :url="`https://grenmastudio.hu${route.path.replace(/\/?$/, '/')}`" :title="post.title" :isEN="isEN" :image="`${config.app.baseURL}${post.coverImage}`" />
+      <BlogShare :url="`https://grenmastudio.hu${route.path.replace(/\/?$/, '/')}`" :title="post.title" :isEN="isEN" />
 
     </article>
 
