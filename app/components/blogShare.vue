@@ -8,17 +8,20 @@ const props = defineProps({
   image: { type: String, default: '' }
 })
 
-// Csak érintőképernyőn kínáljuk a rendszer megosztás-menüjét: asztali
-// Windowson is létezik navigator.share, de ott a kevésbé ismert Windows-panelt nyitja.
+// Telefon: érintőképernyő vagy mobil böngésző-azonosító (iPhone-os Chrome-nál
+// a pointer-lekérdezés nem mindig megbízható).
+const isMobile = ref(false)
+// A rendszer megosztás-menüje — asztali Windowson is létezik, de ott nem kínáljuk.
 const nativeShare = ref(false)
 const copied = ref(false)
 let copiedTimer = null
 
-// A borítóképet előre letöltjük: iOS Safari csak közvetlenül a koppintás után
+// A borítóképet előre letöltjük: iOS csak közvetlenül a koppintás után
 // engedi a megosztást, egy kattintás utáni letöltés kifuttatná ebből.
 let imageFile = null
 const canShareImage = ref(false)
 const storyHint = ref(false)
+const storyGuide = ref(false)
 
 async function preloadImage() {
   try {
@@ -31,13 +34,14 @@ async function preloadImage() {
       canShareImage.value = true
     }
   } catch {
-    // Ilyenkor csak a sima linkmegosztás látszik.
+    // Ilyenkor az Instagram gomb az útmutatót mutatja.
   }
 }
 
 onMounted(() => {
-  nativeShare.value = typeof navigator.share === 'function'
-    && window.matchMedia('(pointer: coarse)').matches
+  isMobile.value = window.matchMedia('(pointer: coarse)').matches
+    || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+  nativeShare.value = isMobile.value && typeof navigator.share === 'function'
   if (nativeShare.value && props.image) preloadImage()
 })
 
@@ -46,6 +50,12 @@ const t = computed(() => props.isEN ? {
   share: 'Share',
   story: 'Instagram story',
   storyHint: 'Link copied – paste it into a Link sticker in your story.',
+  guideTitle: 'Share to your Instagram story:',
+  guideStep1: 'Open the image, long-press it and save it to Photos.',
+  guideStep2: 'Open Instagram and add the image to your story.',
+  guideStep3: 'Add a Link sticker – the article link is already copied.',
+  openImage: 'Open image',
+  openInstagram: 'Open Instagram',
   copy: 'Copy link',
   copied: 'Link copied!'
 } : {
@@ -53,6 +63,12 @@ const t = computed(() => props.isEN ? {
   share: 'Megosztás',
   story: 'Instagram story',
   storyHint: 'A link a vágólapon van – a story-ban illeszd be egy „Link” matricába.',
+  guideTitle: 'Így teheted ki Instagram story-ba:',
+  guideStep1: 'Nyisd meg a képet, tartsd lenyomva, és mentsd a Fotókba.',
+  guideStep2: 'Nyisd meg az Instagramot, és tedd ki a képet story-ba.',
+  guideStep3: 'Adj hozzá „Link” matricát – a cikk linkje már a vágólapon van.',
+  openImage: 'Kép megnyitása',
+  openInstagram: 'Instagram megnyitása',
   copy: 'Link másolása',
   copied: 'Link másolva!'
 })
@@ -69,9 +85,13 @@ async function shareNative() {
 }
 
 // Csak kép: az Instagram kép+link együttes megosztásnál gyakran nem jelenik meg
-// a menüben. A linket közben vágólapra tesszük a story „Link” matricájához.
+// a menüben. Ahol képet nem lehet megosztani (pl. iPhone-os Chrome), útmutatót mutatunk.
 async function shareStory() {
   navigator.clipboard?.writeText(props.url).catch(() => {})
+  if (!canShareImage.value) {
+    storyGuide.value = !storyGuide.value
+    return
+  }
   storyHint.value = true
   try {
     await navigator.share({ files: [imageFile] })
@@ -91,38 +111,21 @@ async function copyLink() {
   clearTimeout(copiedTimer)
   copiedTimer = setTimeout(() => { copied.value = false }, 2000)
 }
+
+const pill = 'inline-flex items-center gap-2 h-10 px-4 rounded-full bg-brand-dark hover:bg-brand text-white text-sm font-semibold tracking-wide transition'
 </script>
 
 <template>
   <div class="flex flex-wrap items-center justify-center gap-3 mt-6 font-prompt">
 
-    <button
-        v-if="nativeShare"
-        type="button"
-        class="inline-flex items-center gap-2 bg-brand-dark hover:bg-brand text-white text-sm font-semibold tracking-wide px-5 py-2 rounded-full transition"
-        @click="shareNative"
-    >
+    <button v-if="nativeShare" type="button" :class="pill" @click="shareNative">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><path d="M16 6l-4-4-4 4" /><path d="M12 2v13" />
       </svg>
       {{ t.share }}
     </button>
 
-    <template v-if="nativeShare && canShareImage">
-      <button
-          type="button"
-          class="inline-flex items-center gap-2 bg-brand-dark hover:bg-brand text-white text-sm font-semibold tracking-wide px-5 py-2 rounded-full transition"
-          @click="shareStory"
-      >
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-        </svg>
-        {{ t.story }}
-      </button>
-      <p v-if="storyHint" class="basis-full text-center text-neutral-500 text-sm">{{ t.storyHint }}</p>
-    </template>
-
-    <template v-if="!nativeShare">
+    <template v-else>
       <span class="text-neutral-500 text-sm">{{ t.label }}</span>
 
       <a
@@ -137,16 +140,36 @@ async function copyLink() {
         </svg>
       </a>
 
-      <button
-          type="button"
-          class="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-brand-dark hover:bg-brand text-white text-sm font-semibold tracking-wide transition"
-          @click="copyLink"
-      >
+      <button type="button" :class="pill" @click="copyLink">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
         </svg>
         {{ copied ? t.copied : t.copy }}
       </button>
+    </template>
+
+    <template v-if="isMobile && image">
+      <button type="button" :class="pill" @click="shareStory">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+        </svg>
+        {{ t.story }}
+      </button>
+
+      <p v-if="storyHint" class="basis-full text-center text-neutral-500 text-sm">{{ t.storyHint }}</p>
+
+      <div v-if="storyGuide" class="basis-full mt-2 p-4 rounded-xl bg-neutral-100 text-sm text-neutral-700 font-body text-left">
+        <p class="!font-bold !mb-2">{{ t.guideTitle }}</p>
+        <ol class="list-decimal pl-5 space-y-1 !mb-3">
+          <li>{{ t.guideStep1 }}</li>
+          <li>{{ t.guideStep2 }}</li>
+          <li>{{ t.guideStep3 }}</li>
+        </ol>
+        <div class="flex flex-wrap gap-2">
+          <a :href="image" target="_blank" rel="noopener" :class="pill">{{ t.openImage }}</a>
+          <a href="instagram://story-camera" :class="pill">{{ t.openInstagram }}</a>
+        </div>
+      </div>
     </template>
 
   </div>
