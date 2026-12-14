@@ -5,10 +5,13 @@ import { useRoute } from 'vue-router'
 
 const route = useRoute()
 const isEN = computed(() => route.path.startsWith('/en'))
+// Minden oldal a saját címére mutasson (ezt olvassa a Facebook és a Google is);
+// perjellel, mert a szerver arra irányít, és a sitemap is így listáz.
+const pageUrl = computed(() => 'https://grenmastudio.hu' + route.path.replace(/\/?$/, '/'))
 
 useSeoMeta({
   ogImage: 'https://grenmastudio.hu/images/og-image.jpg',
-  ogUrl: 'https://grenmastudio.hu',
+  ogUrl: pageUrl,
   ogType: 'website',
 
   twitterCard: 'summary_large_image',
@@ -22,7 +25,7 @@ useHead({
   link: [
     {
       rel: 'canonical',
-      href: 'https://grenmastudio.hu'
+      href: pageUrl
     },
     {
       rel: 'stylesheet',
