@@ -17,7 +17,10 @@ if (!post) {
 useSeoMeta({
   title: `${post.title} | Grenma Studio Blog`,
   description: blogExcerpt(post).slice(0, 160),
+  ogTitle: post.title,
+  ogDescription: blogExcerpt(post).slice(0, 160),
   ogImage: `https://grenmastudio.hu/${post.coverImage}`,
+  twitterImage: `https://grenmastudio.hu/${post.coverImage}`,
   ogType: 'article'
 })
 
@@ -218,7 +221,7 @@ const remainingLabel = computed(() => isEN.value ? `${remainingMinutes.value} mi
         {{ formatDate(post.date) }} &middot; {{ post.author }}
       </div>
 
-      <BlogShare :url="`https://grenmastudio.hu${route.path}`" :title="post.title" :isEN="isEN" :image="`${config.app.baseURL}${post.coverImage}`" />
+      <BlogShare :url="`https://grenmastudio.hu${route.path.replace(/\/?$/, '/')}`" :title="post.title" :isEN="isEN" :image="`${config.app.baseURL}${post.coverImage}`" />
 
     </article>
 
