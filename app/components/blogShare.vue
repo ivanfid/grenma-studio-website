@@ -4,7 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 const props = defineProps({
   url: { type: String, required: true },
   title: { type: String, required: true },
-  isEN: { type: Boolean, default: false }
+  isEN: { type: Boolean, default: false },
+  image: { type: String, default: '' }
 })
 
 // Csak érintőképernyőn kínáljuk a rendszer megosztás-menüjét: asztali
@@ -13,9 +14,26 @@ const nativeShare = ref(false)
 const copied = ref(false)
 let copiedTimer = null
 
+// A borítóképet előre letöltjük: iOS Safari csak közvetlenül a koppintás után
+// engedi a megosztást, egy kattintás utáni letöltés kifuttatná ebből.
+let imageFile = null
+
+async function preloadImage() {
+  try {
+    const res = await fetch(props.image)
+    if (!res.ok) return
+    const blob = await res.blob()
+    const file = new File([blob], props.image.split('/').pop(), { type: blob.type || 'image/jpeg' })
+    if (navigator.canShare?.({ files: [file] })) imageFile = file
+  } catch {
+    // Kép nélkül is megy a megosztás.
+  }
+}
+
 onMounted(() => {
   nativeShare.value = typeof navigator.share === 'function'
     && window.matchMedia('(pointer: coarse)').matches
+  if (nativeShare.value && props.image) preloadImage()
 })
 
 const t = computed(() => props.isEN ? {
@@ -35,7 +53,9 @@ const linkedinUrl = computed(() => `https://www.linkedin.com/sharing/share-offsi
 
 async function shareNative() {
   try {
-    await navigator.share({ title: props.title, url: props.url })
+    const data = { title: props.title, url: props.url }
+    if (imageFile) data.files = [imageFile]
+    await navigator.share(data)
   } catch {
     // A felhasználó bezárta a menüt — nincs teendő.
   }
