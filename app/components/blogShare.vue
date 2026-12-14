@@ -17,6 +17,8 @@ let copiedTimer = null
 // A borítóképet előre letöltjük: iOS Safari csak közvetlenül a koppintás után
 // engedi a megosztást, egy kattintás utáni letöltés kifuttatná ebből.
 let imageFile = null
+const canShareImage = ref(false)
+const storyHint = ref(false)
 
 async function preloadImage() {
   try {
@@ -24,9 +26,12 @@ async function preloadImage() {
     if (!res.ok) return
     const blob = await res.blob()
     const file = new File([blob], props.image.split('/').pop(), { type: blob.type || 'image/jpeg' })
-    if (navigator.canShare?.({ files: [file] })) imageFile = file
+    if (navigator.canShare?.({ files: [file] })) {
+      imageFile = file
+      canShareImage.value = true
+    }
   } catch {
-    // Kép nélkül is megy a megosztás.
+    // Ilyenkor csak a sima linkmegosztás látszik.
   }
 }
 
@@ -39,22 +44,37 @@ onMounted(() => {
 const t = computed(() => props.isEN ? {
   label: 'Share:',
   share: 'Share',
+  story: 'Instagram story',
+  storyHint: 'Link copied – paste it into a Link sticker in your story.',
   copy: 'Copy link',
   copied: 'Link copied!'
 } : {
   label: 'Oszd meg:',
   share: 'Megosztás',
+  story: 'Instagram story',
+  storyHint: 'A link a vágólapon van – a story-ban illeszd be egy „Link” matricába.',
   copy: 'Link másolása',
   copied: 'Link másolva!'
 })
 
 const facebookUrl = computed(() => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(props.url)}`)
 
+// Csak link: így a Messenger/WhatsApp/Facebook a cikk kártyáját mutatja.
 async function shareNative() {
   try {
-    const data = { title: props.title, url: props.url }
-    if (imageFile) data.files = [imageFile]
-    await navigator.share(data)
+    await navigator.share({ title: props.title, url: props.url })
+  } catch {
+    // A felhasználó bezárta a menüt — nincs teendő.
+  }
+}
+
+// Csak kép: az Instagram kép+link együttes megosztásnál gyakran nem jelenik meg
+// a menüben. A linket közben vágólapra tesszük a story „Link” matricájához.
+async function shareStory() {
+  navigator.clipboard?.writeText(props.url).catch(() => {})
+  storyHint.value = true
+  try {
+    await navigator.share({ files: [imageFile] })
   } catch {
     // A felhasználó bezárta a menüt — nincs teendő.
   }
@@ -88,7 +108,21 @@ async function copyLink() {
       {{ t.share }}
     </button>
 
-    <template v-else>
+    <template v-if="nativeShare && canShareImage">
+      <button
+          type="button"
+          class="inline-flex items-center gap-2 bg-brand-dark hover:bg-brand text-white text-sm font-semibold tracking-wide px-5 py-2 rounded-full transition"
+          @click="shareStory"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+        </svg>
+        {{ t.story }}
+      </button>
+      <p v-if="storyHint" class="basis-full text-center text-neutral-500 text-sm">{{ t.storyHint }}</p>
+    </template>
+
+    <template v-if="!nativeShare">
       <span class="text-neutral-500 text-sm">{{ t.label }}</span>
 
       <a
